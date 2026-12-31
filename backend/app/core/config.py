@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     tts_provider: str = "edge"
     tts_max_concurrency: int = 4
     tts_rate_limit: str = "10/minute"
+    tts_preview_rate_limit: str = "60/minute"
     login_rate_limit: str = "5/minute"
     redis_url: str = ""
     usage_retention_days: int = 180

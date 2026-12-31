@@ -1,4 +1,4 @@
-import { FileText, Loader2, Square, Sparkles } from "lucide-react";
+import { Sparkles, Square } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -14,18 +14,14 @@ export function TextEditor({
   onChange,
   onGenerate,
   onCancel,
-  onSubtitles,
   isGenerating,
-  isSrtLoading,
   canGenerate,
 }: {
   value: string;
   onChange: (value: string) => void;
   onGenerate: () => void;
   onCancel: () => void;
-  onSubtitles: () => void;
   isGenerating: boolean;
-  isSrtLoading: boolean;
   canGenerate: boolean;
 }) {
   const debouncedValue = useDebouncedValue(value, 150);
@@ -61,25 +57,7 @@ export function TextEditor({
           ) : null}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onSubtitles}
-            disabled={!canGenerate || isSrtLoading || isGenerating}
-            className="rounded-full"
-          >
-            {isSrtLoading ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <FileText className="h-4 w-4" />
-            )}
-            <span className="hidden sm:inline">
-              {isSrtLoading ? strings.tts.preparingSrt : strings.tts.downloadSrt}
-            </span>
-            <span className="sm:hidden">SRT</span>
-          </Button>
-
+        <div className="flex items-center gap-2">
           {isGenerating ? (
             <Button
               variant="outline"

@@ -8,6 +8,7 @@ Bu fayl `services/tts/` paketining kirish nuqtasi. Provider interfeysi
 import asyncio
 import logging
 import time
+from collections import OrderedDict
 from collections.abc import AsyncIterator
 
 from app.core.config import get_settings
@@ -23,6 +24,52 @@ logger = logging.getLogger(__name__)
 
 VOICES_CACHE_TTL_SECONDS = 24 * 60 * 60
 CHUNK_MAX_CHARS = 3000
+PREVIEW_CACHE_MAX = 150
+
+# Test (namuna) ovoz matni: til kodiga qarab tanlanadi.
+_PREVIEW_SAMPLE_TEXTS: dict[str, str] = {
+    "uz": "Assalomu alaykum! Bu ovoz qanday yangrashini tinglab ko'ring.",
+    "ru": "Здравствуйте! Послушайте, как звучит этот голос.",
+    "en": "Hello! Listen to how this voice sounds.",
+    "tr": "Merhaba! Bu sesin nasıl geldiğini dinleyin.",
+    "kk": "Сәлеметсіз бе! Бұл дауыстың қалай естілетінін тыңдаңыз.",
+    "ky": "Саламатсызбы! Бул үндүн кандай угулганын угуңуз.",
+    "tg": "Салом! Овозро гӯш кунед.",
+    "az": "Salam! Bu səsin necə səsləndiyini dinləyin.",
+    "uk": "Привіт! Послухайте, як звучить цей голос.",
+    "ar": "مرحبا! استمع إلى كيف يبدو هذا الصوت.",
+    "fa": "سلام! گوش کنید که این صدا چگونه است.",
+    "de": "Hallo! Hören Sie, wie diese Stimme klingt.",
+    "fr": "Bonjour ! Écoutez comment sonne cette voix.",
+    "es": "¡Hola! Escucha cómo suena esta voz.",
+    "it": "Ciao! Ascolta come suona questa voce.",
+    "pt": "Olá! Ouça como esta voz soa.",
+    "nl": "Hallo! Luister hoe deze stem klinkt.",
+    "pl": "Cześć! Posłuchaj, jak brzmi ten głos.",
+    "ja": "こんにちは！この声の聞こえ方を確認してください。",
+    "ko": "안녕하세요! 이 목소리가 어떻게 들리는지 확인해 보세요.",
+    "zh": "你好！请听听这个声音的效果。",
+    "hi": "नमस्ते! इस आवाज़ को सुनकर देखिए।",
+    "ur": "سلام! سنیں یہ آواز کیسی لگتی ہے۔",
+    "id": "Halo! Dengarkan bagaimana suara ini terdengar.",
+    "ms": "Hai! Dengar bagaimana suara ini kedengaran.",
+    "th": "สวัสดี! ฟังดูว่าสียงนี้เป็นอย่างไร",
+    "vi": "Xin chào! Hãy nghe giọng này như thế nào.",
+    "sv": "Hej! Lyssna på hur den här rösten låter.",
+    "nb": "Hei! Hør hvordan denne stemmen høres ut.",
+    "da": "Hej! Hør hvordan denne stemmen høres ud.",
+    "fi": "Hei! Kuuntele miltä tämä ääni kuulostaa.",
+    "cs": "Ahoj! Poslechněte si, jak tento hlas zní.",
+    "ro": "Bună! Ascultă cum sună această voce.",
+    "hu": "Szia! Hallgasd meg, hogyan szól ez a hang.",
+    "el": "Γεια σας! Ακούστε πώς ακούγεται αυτή η φωνή.",
+    "he": "שלום! הקשיבו איך נשמע הקול הזה.",
+    "bn": "নমস্কার! এই কণ্ঠটি কেমন শোনায় তা শুনুন।",
+    "ta": "வணக்கம்! இந்த குரல் எப்படி இருக்கிறது என்று கேளுங்கள்.",
+    "te": "నమస్కారం! ఈ స్వరం ఎలా ఉందో వినండి.",
+    "sw": "Habari! Sikiliza sauti hii inasikikaje.",
+    "zu": "Sawubona! Lalela ukuthi leli zwi lizwakala kanjani.",
+}
 
 _settings = get_settings()
 
@@ -45,6 +92,85 @@ _voices_cache = VoicesCache(
     redis_url=_settings.redis_url,
 )
 _semaphore = asyncio.Semaphore(_settings.tts_max_concurrency)
+
+# Faqat test (namuna) ovozlar xotirada saqlanadi. Foydalanuvchi audiosi
+# hech qayerda saqlanmaydi.
+_preview_cache: OrderedDict[str, bytes] = OrderedDict()
+_preview_pending: dict[str, asyncio.Future[bytes]] = {}
+
+
+def preview_sample_text(locale: str) -> str:
+    language = locale.split("-")[0].lower()
+    return _PREVIEW_SAMPLE_TEXTS.get(language, _PREVIEW_SAMPLE_TEXTS["en"])
+
+
+async def get_preview(voice_name: str) -> tuple[Voice, bytes]:
+    """Ovoz uchun qisqa test audiosini qaytaradi (keschan)."""
+    voice = await _voices_cache.get_voice(voice_name)
+    if voice is None:
+        raise AppError(
+            422,
+            "validation_error",
+            "Tanlangan ovoz topilmadi",
+            {"voice": voice_name},
+        )
+
+    cached = _preview_cache.get(voice.name)
+    if cached is not None:
+        _preview_cache.move_to_end(voice.name)
+        return voice, cached
+
+    pending = _preview_pending.get(voice.name)
+    if pending is not None:
+        return voice, await pending
+
+    loop = asyncio.get_running_loop()
+    future: asyncio.Future[bytes] = loop.create_future()
+    _preview_pending[voice.name] = future
+    try:
+        text = preview_sample_text(voice.locale)
+        await _semaphore.acquire()
+        try:
+            chunks: list[bytes] = []
+            async for chunk in _provider.synthesize(
+                text=text,
+                voice=voice.name,
+                rate=0,
+                pitch=0,
+            ):
+                chunks.append(chunk)
+        finally:
+            _semaphore.release()
+
+        audio = b"".join(chunks)
+        if not audio:
+            raise AppError(503, "tts_unavailable", "TTS xizmati audio qaytarmadi")
+
+        _preview_cache[voice.name] = audio
+        _preview_cache.move_to_end(voice.name)
+        while len(_preview_cache) > PREVIEW_CACHE_MAX:
+            _preview_cache.popitem(last=False)
+
+        future.set_result(audio)
+        return voice, audio
+    except AppError as exc:
+        if not future.done():
+            future.set_exception(exc)
+            future.exception()
+        raise
+    except Exception as exc:  # noqa: BLE001 - tashqi xizmat xatosi
+        logger.exception("Test audio yaratishda xato")
+        error = AppError(
+            503,
+            "tts_unavailable",
+            "TTS xizmati vaqtincha ishlamayapti",
+        )
+        if not future.done():
+            future.set_exception(error)
+            future.exception()
+        raise error from exc
+    finally:
+        _preview_pending.pop(voice.name, None)
 
 
 class SynthesisStream:

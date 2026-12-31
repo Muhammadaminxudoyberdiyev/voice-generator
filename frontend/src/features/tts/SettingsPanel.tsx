@@ -7,7 +7,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
-import { localeLabel, strings } from "@/lib/strings";
+import { localeLabel } from "@/lib/locale";
+import { strings } from "@/lib/strings";
 import { VoicePicker } from "@/features/tts/VoicePicker";
 import type { Voice } from "@/types/api";
 

@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
 
 interface TtsState {
   text: string;
@@ -13,15 +14,32 @@ interface TtsState {
   setPitch: (pitch: number) => void;
 }
 
-export const useTtsStore = create<TtsState>((set) => ({
-  text: "",
-  locale: "",
-  voice: "",
-  rate: 0,
-  pitch: 0,
-  setText: (text) => set({ text }),
-  setLocale: (locale) => set({ locale }),
-  setVoice: (voice) => set({ voice }),
-  setRate: (rate) => set({ rate }),
-  setPitch: (pitch) => set({ pitch }),
-}));
+// Matn va sozlamalar sessionStorage'da saqlanadi:
+// sahifa yangilansa ham qoladi, tab yopilsa o'chadi.
+export const useTtsStore = create<TtsState>()(
+  persist(
+    (set) => ({
+      text: "",
+      locale: "",
+      voice: "",
+      rate: 0,
+      pitch: 0,
+      setText: (text) => set({ text }),
+      setLocale: (locale) => set({ locale }),
+      setVoice: (voice) => set({ voice }),
+      setRate: (rate) => set({ rate }),
+      setPitch: (pitch) => set({ pitch }),
+    }),
+    {
+      name: "ovoz:tts",
+      storage: createJSONStorage(() => window.sessionStorage),
+      partialize: (state) => ({
+        text: state.text,
+        locale: state.locale,
+        voice: state.voice,
+        rate: state.rate,
+        pitch: state.pitch,
+      }),
+    },
+  ),
+);

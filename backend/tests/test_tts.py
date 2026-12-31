@@ -114,6 +114,43 @@ async def test_subtitles_invalid_voice(
     assert response.status_code == 422
 
 
+async def test_voice_sample(client: AsyncClient, user_token: str) -> None:
+    headers = {"Authorization": f"Bearer {user_token}"}
+    response = await client.get(
+        f"/api/v1/tts/voices/{MOCK_VOICE}/sample",
+        headers=headers,
+    )
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "audio/mpeg"
+    assert response.content.startswith(b"ID3")
+
+    # Ikkinchi so'rov keshadan keladi.
+    again = await client.get(
+        f"/api/v1/tts/voices/{MOCK_VOICE}/sample",
+        headers=headers,
+    )
+    assert again.status_code == 200
+    assert again.content == response.content
+    assert await _usage_count() == 0
+
+
+async def test_voice_sample_invalid_voice(
+    client: AsyncClient,
+    user_token: str,
+) -> None:
+    response = await client.get(
+        "/api/v1/tts/voices/not-a-real-voice/sample",
+        headers={"Authorization": f"Bearer {user_token}"},
+    )
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "validation_error"
+
+
+async def test_voice_sample_requires_auth(client: AsyncClient) -> None:
+    response = await client.get(f"/api/v1/tts/voices/{MOCK_VOICE}/sample")
+    assert response.status_code == 401
+
+
 async def test_tts_requires_auth(client: AsyncClient) -> None:
     response = await client.post(
         "/api/v1/tts",

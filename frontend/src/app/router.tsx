@@ -2,19 +2,25 @@ import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 
 import { AppLayout } from "@/app/AppLayout";
+import {
+  preloadLimitsPage,
+  preloadLoginPage,
+  preloadStatsPage,
+  preloadUsersPage,
+  preloadVoicesPage,
+} from "@/app/preload";
 import { PageLoader } from "@/components/ui/spinner";
 import { RequireAdmin } from "@/features/auth/RequireAdmin";
 import { RequireAuth } from "@/features/auth/RequireAuth";
 import { TtsPage } from "@/features/tts/TtsPage";
 
 const LoginPage = lazy(() =>
-  import("@/features/auth/LoginPage").then((module) => ({
-    default: module.LoginPage,
-  })),
+  preloadLoginPage().then((module) => ({ default: module.LoginPage })),
 );
-const UsersPage = lazy(() => import("@/features/admin/UsersPage"));
-const StatsPage = lazy(() => import("@/features/admin/StatsPage"));
-const LimitsPage = lazy(() => import("@/features/admin/LimitsPage"));
+const VoicesPage = lazy(preloadVoicesPage);
+const UsersPage = lazy(preloadUsersPage);
+const StatsPage = lazy(preloadStatsPage);
+const LimitsPage = lazy(preloadLimitsPage);
 
 export function AppRouter() {
   return (
@@ -29,6 +35,7 @@ export function AppRouter() {
           }
         >
           <Route path="/" element={<TtsPage />} />
+          <Route path="/voices" element={<VoicesPage />} />
           <Route
             path="/admin"
             element={<Navigate to="/admin/users" replace />}

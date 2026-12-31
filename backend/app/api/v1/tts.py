@@ -119,6 +119,24 @@ async def _record_error_usage(
         logger.exception("usage_logs yozishda xato")
 
 
+@router.get("/voices/{voice_name}/sample")
+@limiter.limit(get_settings().tts_preview_rate_limit, key_func=user_or_ip_key)
+async def voice_sample(
+    request: Request,
+    voice_name: str,
+    _: User = Depends(get_current_user),
+) -> Response:
+    _, audio = await tts.get_preview(voice_name)
+    return Response(
+        content=audio,
+        media_type="audio/mpeg",
+        headers={
+            "Cache-Control": "private, max-age=86400",
+            "Content-Disposition": 'inline; filename="sample.mp3"',
+        },
+    )
+
+
 @router.post("/subtitles")
 @limiter.limit(get_settings().tts_rate_limit, key_func=user_or_ip_key)
 async def subtitles(

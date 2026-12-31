@@ -4,18 +4,26 @@ import {
   BarChart3,
   Gauge,
   LogOut,
+  Mic,
   Users,
   type LucideIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 
+import {
+  preloadLimitsPage,
+  preloadStatsPage,
+  preloadUsersPage,
+  preloadVoicesPage,
+} from "@/app/preload";
 import { Brand } from "@/components/brand";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { logout } from "@/features/auth/api";
 import { UsageMeter } from "@/features/usage/UsageBadge";
 import { useMe } from "@/features/usage/api";
+import { clearStoredAudio } from "@/lib/audioStorage";
 import { cn } from "@/lib/cn";
 import { strings } from "@/lib/strings";
 
@@ -25,18 +33,23 @@ function SidebarLink({
   label,
   end,
   onNavigate,
+  onPreload,
 }: {
   to: string;
   icon: LucideIcon;
   label: string;
   end?: boolean;
   onNavigate?: () => void;
+  onPreload?: () => void;
 }) {
   return (
     <NavLink
       to={to}
       end={end}
       onClick={onNavigate}
+      onMouseEnter={onPreload}
+      onFocus={onPreload}
+      onTouchStart={onPreload}
       className={({ isActive }) =>
         cn(
           buttonVariants({
@@ -63,10 +76,24 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const initial = me?.email?.slice(0, 1).toUpperCase() ?? "?";
   const isAdmin = me?.role === "admin";
 
+  // Sahifa chunk'larini bo'sh vaqtda oldindan yuklaymiz.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void preloadVoicesPage();
+      if (isAdmin) {
+        void preloadUsersPage();
+        void preloadStatsPage();
+        void preloadLimitsPage();
+      }
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [isAdmin]);
+
   async function handleLogout() {
     setLoggingOut(true);
     try {
       await logout();
+      clearStoredAudio();
       queryClient.clear();
       navigate("/login", { replace: true });
     } finally {
@@ -87,6 +114,13 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
             label={strings.nav.tts}
             onNavigate={onNavigate}
           />
+          <SidebarLink
+            to="/voices"
+            icon={Mic}
+            label={strings.nav.voices}
+            onNavigate={onNavigate}
+            onPreload={() => void preloadVoicesPage()}
+          />
         </div>
 
         {isAdmin ? (
@@ -99,18 +133,21 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
               icon={Users}
               label={strings.nav.users}
               onNavigate={onNavigate}
+              onPreload={() => void preloadUsersPage()}
             />
             <SidebarLink
               to="/admin/stats"
               icon={BarChart3}
               label={strings.nav.stats}
               onNavigate={onNavigate}
+              onPreload={() => void preloadStatsPage()}
             />
             <SidebarLink
               to="/admin/limits"
               icon={Gauge}
               label={strings.nav.limits}
               onNavigate={onNavigate}
+              onPreload={() => void preloadLimitsPage()}
             />
           </div>
         ) : null}

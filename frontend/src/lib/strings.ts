@@ -4,6 +4,7 @@ export const strings = {
   nav: {
     home: "Bosh sahifa",
     tts: "Nutq yaratish",
+    voices: "Ovozlar",
     admin: "Admin panel",
     users: "Foydalanuvchilar",
     stats: "Statistika",
@@ -64,7 +65,28 @@ export const strings = {
     pitch: "Ohang",
     speedHint: "Sekinroq — tezroq",
     pitchHint: "Pastroq — balandroq",
-    historyHint: "Audio saqlanmaydi: sahifa yangilansa u yo'qoladi.",
+    historyHint:
+      "Oxirgi audio shu oynada saqlanadi: sahifa yangilansa qoladi, oyna yopilsa o'chadi.",
+  },
+  voices: {
+    title: "Ovozlar",
+    subtitle: "Barcha ovozlarni eshitib ko'ring va o'zingizga mosini tanlang.",
+    search: "Ovoz yoki til qidirish",
+    allLanguages: "Barcha tillar",
+    all: "Barchasi",
+    male: "Erkak",
+    female: "Ayol",
+    genderFilter: "Jins bo'yicha filtr",
+    preview: "Ovozni eshitish",
+    stopPreview: "To'xtatish",
+    select: "Tanlash",
+    selected: "Tanlangan",
+    selectedToast: "Ovoz tanlandi",
+    showMore: "Ko'proq ko'rsatish",
+    empty: "Mos keladigan ovoz topilmadi",
+    total: "ovoz",
+    errorTitle: "Ovozlar yuklanmadi",
+    retry: "Qayta urinish",
   },
   usage: {
     today: "Bugun",
@@ -148,29 +170,3 @@ export const strings = {
   },
 };
 
-export const localeLabels: Record<string, string> = {
-  "uz-UZ": "O'zbek (lotin)",
-  "ru-RU": "Rus",
-  "en-US": "Ingliz (AQSh)",
-  "en-GB": "Ingliz (Britaniya)",
-  "tr-TR": "Turk",
-  "kk-KZ": "Qozoq",
-  "ky-KG": "Qirg'iz",
-  "tg-TJ": "Tojik",
-  "az-AZ": "Ozarbayjon",
-  "ar-SA": "Arab",
-  "de-DE": "Nemis",
-  "fr-FR": "Fransuz",
-  "es-ES": "Ispan",
-  "it-IT": "Italyan",
-  "ja-JP": "Yapon",
-  "ko-KR": "Koreys",
-  "zh-CN": "Xitoy",
-  "hi-IN": "Hind",
-  "fa-IR": "Fors",
-  "uk-UA": "Ukrain",
-};
-
-export function localeLabel(locale: string): string {
-  return localeLabels[locale] ?? locale;
-}

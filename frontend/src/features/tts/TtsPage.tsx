@@ -1,7 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { useToast } from "@/components/ui/toast";
 import { PageHeader } from "@/components/page-header";
 import { AudioPlayer } from "@/features/tts/AudioPlayer";
 import { SettingsPanel } from "@/features/tts/SettingsPanel";
@@ -13,7 +12,14 @@ import {
   type TtsPayload,
 } from "@/features/tts/api";
 import { useTtsStore } from "@/features/tts/ttsStore";
+import { useToast } from "@/components/ui/toast";
 import { errorMessage, isAbortError } from "@/lib/apiClient";
+import {
+  blobToDataUrl,
+  loadStoredAudio,
+  saveStoredAudio,
+} from "@/lib/audioStorage";
+import { sortLocales } from "@/lib/locale";
 import { strings } from "@/lib/strings";
 
 const MAX_CHARS = 5000;
@@ -34,21 +40,19 @@ export function TtsPage() {
   const setRate = useTtsStore((state) => state.setRate);
   const setPitch = useTtsStore((state) => state.setPitch);
 
-  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  // Oxirgi audio sessionStorage'dan tiklanadi (sahifa yangilansa ham qoladi).
+  const [audioUrl, setAudioUrl] = useState<string | null>(() =>
+    loadStoredAudio(),
+  );
   const [srtLoading, setSrtLoading] = useState(false);
-  const audioUrlRef = useRef<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   const voices = voicesQuery.data ?? [];
 
-  const locales = useMemo(() => {
-    const unique = Array.from(new Set(voices.map((item) => item.locale)));
-    return unique.sort((a, b) => {
-      if (a === "uz-UZ") return -1;
-      if (b === "uz-UZ") return 1;
-      return a.localeCompare(b);
-    });
-  }, [voices]);
+  const locales = useMemo(
+    () => sortLocales(Array.from(new Set(voices.map((item) => item.locale)))),
+    [voices],
+  );
 
   useEffect(() => {
     if (voices.length === 0) {
@@ -69,35 +73,20 @@ export function TtsPage() {
     setVoice(nextVoice.name);
   }, [voices, locale, voice, setLocale, setVoice]);
 
-  useEffect(() => {
-    return () => {
-      if (audioUrlRef.current) {
-        URL.revokeObjectURL(audioUrlRef.current);
-      }
-    };
-  }, []);
-
-  function applyAudio(blob: Blob) {
-    const nextUrl = URL.createObjectURL(blob);
-    if (audioUrlRef.current) {
-      URL.revokeObjectURL(audioUrlRef.current);
-    }
-    audioUrlRef.current = nextUrl;
-    setAudioUrl(nextUrl);
-  }
-
   function payload(): TtsPayload {
     return { text, voice, rate, pitch };
   }
 
   const generate = useMutation({
-    mutationFn: (data: TtsPayload) => {
+    mutationFn: async (data: TtsPayload) => {
       const controller = new AbortController();
       abortRef.current = controller;
-      return synthesize(data, controller.signal);
+      const blob = await synthesize(data, controller.signal);
+      return blobToDataUrl(blob);
     },
-    onSuccess: (blob) => {
-      applyAudio(blob);
+    onSuccess: (dataUrl) => {
+      setAudioUrl(dataUrl);
+      saveStoredAudio(dataUrl);
       toast({ title: strings.tts.audioReady });
       window.setTimeout(() => {
         void queryClient.invalidateQueries({ queryKey: ["me"] });
@@ -174,12 +163,17 @@ export function TtsPage() {
             onChange={setText}
             onGenerate={handleGenerate}
             onCancel={handleCancel}
-            onSubtitles={handleSubtitles}
             isGenerating={generate.isPending}
-            isSrtLoading={srtLoading}
             canGenerate={canGenerate}
           />
-          {audioUrl ? <AudioPlayer url={audioUrl} /> : null}
+          {audioUrl ? (
+            <AudioPlayer
+              url={audioUrl}
+              onSubtitles={handleSubtitles}
+              isSrtLoading={srtLoading}
+              srtDisabled={!canGenerate || generate.isPending}
+            />
+          ) : null}
         </div>
 
         <SettingsPanel
